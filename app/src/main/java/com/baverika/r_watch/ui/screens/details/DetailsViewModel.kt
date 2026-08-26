@@ -55,10 +55,15 @@ class DetailsViewModel(
                     if (userMedia != null) {
                         progress = episodeRepository.getSeriesProgress(userMedia.userMedia.id, mediaId)
                     }
-                    val selectedSeason = mediaModel.seasons.firstOrNull { it.seasonNumber == _uiState.value.selectedSeasonNumber }
-                        ?: mediaModel.seasons.firstOrNull { it.seasonNumber == 1 }
-                        ?: mediaModel.seasons.firstOrNull()
+                    val targetSeasonNum = if (mediaModel.seasons.any { it.seasonNumber == _uiState.value.selectedSeasonNumber }) {
+                        _uiState.value.selectedSeasonNumber
+                    } else {
+                        mediaModel.seasons.firstOrNull { it.seasonNumber == 1 }?.seasonNumber
+                            ?: mediaModel.seasons.firstOrNull()?.seasonNumber
+                            ?: 1
+                    }
 
+                    val selectedSeason = mediaModel.seasons.firstOrNull { it.seasonNumber == targetSeasonNum }
                     if (selectedSeason != null) {
                         seasonModel = mediaRepository.getSeasonDetails(mediaId, selectedSeason.seasonNumber).getOrDefault(selectedSeason)
                     }

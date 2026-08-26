@@ -50,6 +50,12 @@ interface MediaDao {
     @Query("SELECT * FROM episode WHERE media_id = :mediaId ORDER BY season_number ASC, episode_number ASC")
     suspend fun getAllEpisodesForMedia(mediaId: String): List<EpisodeEntity>
 
+    @Query("SELECT * FROM season WHERE media_id = :mediaId AND season_number = :seasonNumber LIMIT 1")
+    suspend fun getSeasonByNumber(mediaId: String, seasonNumber: Int): SeasonEntity?
+
+    @Query("SELECT * FROM episode WHERE season_id = :seasonId ORDER BY episode_number ASC")
+    suspend fun getEpisodesListForSeason(seasonId: String): List<EpisodeEntity>
+
     @Query("DELETE FROM media WHERE id NOT IN (SELECT media_id FROM user_media)")
     suspend fun clearUnusedMediaCache()
 }

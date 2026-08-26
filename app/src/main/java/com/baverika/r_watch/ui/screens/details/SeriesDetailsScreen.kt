@@ -440,8 +440,7 @@ fun SeriesDetailsScreen(
             items(season.episodes) { ep ->
                 val nextEp = progress?.nextEpisode
                 val isNext = nextEp?.id == ep.id
-                // We resolve watched state from overall progress
-                val isWatched = progress != null && progress.nextEpisode?.id != ep.id && (nextEp == null || ep.seasonNumber < nextEp.seasonNumber || (ep.seasonNumber == nextEp.seasonNumber && ep.episodeNumber < nextEp.episodeNumber))
+                val isWatched = progress?.watchedEpisodeIds?.contains(ep.id) == true
 
                 EpisodeChecklistItem(
                     episode = ep,

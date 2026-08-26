@@ -30,7 +30,8 @@ data class SeriesProgressSummary(
     val totalEpisodes: Int,
     val remainingEpisodes: Int,
     val percentageComplete: Int, // 0 - 100
-    val nextEpisode: EpisodeModel?
+    val nextEpisode: EpisodeModel?,
+    val watchedEpisodeIds: Set<String> = emptySet()
 )
 
 class EpisodeRepository(
@@ -43,8 +44,13 @@ class EpisodeRepository(
         val progressList = seasonEpisodeDao.getEpisodeProgressListForUserMedia(userMediaId)
         val progressMap = progressList.associateBy { it.episodeId }
 
+        val watchedSet = progressList
+            .filter { it.watched }
+            .map { it.episodeId }
+            .toSet()
+
         val watchedCount = allEpisodes.count { ep ->
-            progressMap[ep.id]?.watched == true
+            watchedSet.contains(ep.id)
         }
 
         val totalCount = allEpisodes.size
@@ -52,7 +58,7 @@ class EpisodeRepository(
         val percentage = if (totalCount > 0) ((watchedCount.toDouble() / totalCount) * 100).toInt() else 0
 
         val nextEpEntity = allEpisodes.firstOrNull { ep ->
-            progressMap[ep.id]?.watched != true
+            !watchedSet.contains(ep.id)
         }
 
         val nextEpisodeModel = nextEpEntity?.let { ep ->
@@ -75,7 +81,8 @@ class EpisodeRepository(
             totalEpisodes = totalCount,
             remainingEpisodes = remaining,
             percentageComplete = percentage,
-            nextEpisode = nextEpisodeModel
+            nextEpisode = nextEpisodeModel,
+            watchedEpisodeIds = watchedSet
         )
     }
 

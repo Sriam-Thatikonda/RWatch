@@ -56,12 +56,54 @@ class MediaRepository(
 
         return fetchResult.onSuccess { mediaModel ->
             saveMediaModelToLocal(mediaModel)
+            if (mediaModel.mediaType == "SERIES") {
+                mediaModel.seasons.forEach { season ->
+                    getSeasonDetails(mediaId, season.seasonNumber, forceRefresh = forceRefresh)
+                }
+            }
         }
     }
 
-    suspend fun getSeasonDetails(mediaId: String, seasonNumber: Int): Result<SeasonModel> {
+    suspend fun getSeasonDetails(mediaId: String, seasonNumber: Int, forceRefresh: Boolean = false): Result<SeasonModel> {
         val (provider, providerId, type) = parseMediaId(mediaId)
             ?: return Result.failure(IllegalArgumentException("Invalid media ID format"))
+
+        if (!forceRefresh) {
+            val cachedSeason = mediaDao.getSeasonByNumber(mediaId, seasonNumber)
+            if (cachedSeason != null) {
+                val cachedEpisodes = mediaDao.getEpisodesListForSeason(cachedSeason.id)
+                if (cachedEpisodes.isNotEmpty()) {
+                    val episodeModels = cachedEpisodes.map { ep ->
+                        EpisodeModel(
+                            id = ep.id,
+                            seasonId = ep.seasonId,
+                            mediaId = ep.mediaId,
+                            providerId = ep.providerId,
+                            seasonNumber = ep.seasonNumber,
+                            episodeNumber = ep.episodeNumber,
+                            name = ep.name,
+                            overview = ep.overview,
+                            airDate = ep.airDate,
+                            runtime = ep.runtime
+                        )
+                    }
+                    return Result.success(
+                        SeasonModel(
+                            id = cachedSeason.id,
+                            mediaId = cachedSeason.mediaId,
+                            providerId = cachedSeason.providerId,
+                            seasonNumber = cachedSeason.seasonNumber,
+                            name = cachedSeason.name,
+                            overview = cachedSeason.overview,
+                            airDate = cachedSeason.airDate,
+                            posterPath = cachedSeason.posterPath,
+                            episodeCount = cachedSeason.episodeCount,
+                            episodes = episodeModels
+                        )
+                    )
+                }
+            }
+        }
 
         return metadataProvider.getSeasonDetails(providerId, seasonNumber).onSuccess { seasonModel ->
             saveSeasonModelToLocal(seasonModel)
