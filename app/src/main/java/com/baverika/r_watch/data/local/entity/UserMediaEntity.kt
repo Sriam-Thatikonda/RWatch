@@ -16,7 +16,10 @@ enum class WatchStatus(val displayName: String) {
 
     companion object {
         fun fromString(value: String?): WatchStatus {
-            return entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: PLAN_TO_WATCH
+            if (value.isNullOrBlank()) return PLAN_TO_WATCH
+            return entries.firstOrNull {
+                it.name.equals(value, ignoreCase = true) || it.displayName.equals(value, ignoreCase = true)
+            } ?: PLAN_TO_WATCH
         }
     }
 }
