@@ -39,10 +39,12 @@ class DetailsViewModel(
 
     private var currentMediaId: String? = null
 
-    fun loadDetails(mediaId: String) {
+    fun loadDetails(mediaId: String, isInitialLoad: Boolean = true) {
         currentMediaId = mediaId
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            if (isInitialLoad || _uiState.value.mediaModel == null) {
+                _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            }
 
             val userMedia = userMediaRepository.getUserMediaWithMediaByMediaId(mediaId)
             val mediaResult = mediaRepository.getMediaDetails(mediaId)
@@ -74,7 +76,7 @@ class DetailsViewModel(
                     userMediaWithMedia = userMedia,
                     currentSeasonModel = seasonModel,
                     seriesProgress = progress,
-                    selectedSeasonNumber = seasonModel?.seasonNumber ?: 1,
+                    selectedSeasonNumber = seasonModel?.seasonNumber ?: _uiState.value.selectedSeasonNumber,
                     isLoading = false
                 )
             }.onFailure { err ->
@@ -102,7 +104,7 @@ class DetailsViewModel(
         val media = _uiState.value.mediaModel ?: return
         viewModelScope.launch {
             userMediaRepository.addToLibrary(media, status)
-            currentMediaId?.let { loadDetails(it) }
+            currentMediaId?.let { loadDetails(it, isInitialLoad = false) }
         }
     }
 
@@ -110,7 +112,7 @@ class DetailsViewModel(
         val um = _uiState.value.userMediaWithMedia?.userMedia ?: return
         viewModelScope.launch {
             userMediaRepository.updateWatchStatus(um.id, status)
-            currentMediaId?.let { loadDetails(it) }
+            currentMediaId?.let { loadDetails(it, isInitialLoad = false) }
         }
     }
 
@@ -118,7 +120,7 @@ class DetailsViewModel(
         val um = _uiState.value.userMediaWithMedia?.userMedia ?: return
         viewModelScope.launch {
             userMediaRepository.updatePersonalRating(um.id, rating)
-            currentMediaId?.let { loadDetails(it) }
+            currentMediaId?.let { loadDetails(it, isInitialLoad = false) }
         }
     }
 
@@ -126,7 +128,7 @@ class DetailsViewModel(
         val um = _uiState.value.userMediaWithMedia?.userMedia ?: return
         viewModelScope.launch {
             userMediaRepository.updateNotes(um.id, notes)
-            currentMediaId?.let { loadDetails(it) }
+            currentMediaId?.let { loadDetails(it, isInitialLoad = false) }
         }
     }
 
@@ -134,7 +136,7 @@ class DetailsViewModel(
         val um = _uiState.value.userMediaWithMedia?.userMedia ?: return
         viewModelScope.launch {
             episodeRepository.toggleEpisodeWatched(um.id, episodeId, watched)
-            currentMediaId?.let { loadDetails(it) }
+            currentMediaId?.let { loadDetails(it, isInitialLoad = false) }
         }
     }
 
@@ -142,7 +144,7 @@ class DetailsViewModel(
         val um = _uiState.value.userMediaWithMedia?.userMedia ?: return
         viewModelScope.launch {
             episodeRepository.toggleSeasonWatched(um.id, seasonId, watched)
-            currentMediaId?.let { loadDetails(it) }
+            currentMediaId?.let { loadDetails(it, isInitialLoad = false) }
         }
     }
 

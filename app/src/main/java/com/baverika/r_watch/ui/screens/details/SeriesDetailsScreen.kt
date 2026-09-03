@@ -135,7 +135,7 @@ fun SeriesDetailsScreen(
         contentPadding = PaddingValues(bottom = 80.dp)
     ) {
         // Hero Backdrop
-        item {
+        item(key = "hero_backdrop") {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -204,7 +204,7 @@ fun SeriesDetailsScreen(
         }
 
         // Title & Header Info
-        item {
+        item(key = "header_info") {
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                 Row(
                     modifier = Modifier
@@ -368,7 +368,7 @@ fun SeriesDetailsScreen(
 
         // Seasons Tabs
         if (media.seasons.isNotEmpty()) {
-            item {
+            item(key = "seasons_tab_row") {
                 ScrollableTabRow(
                     selectedTabIndex = media.seasons.indexOfFirst { it.seasonNumber == uiState.selectedSeasonNumber }.coerceAtLeast(0),
                     containerColor = SurfaceDark,
@@ -403,7 +403,7 @@ fun SeriesDetailsScreen(
 
         // Season Bulk Actions Bar (Requirement #18)
         if (season != null && userMedia != null) {
-            item {
+            item(key = "season_actions_bar") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -437,7 +437,7 @@ fun SeriesDetailsScreen(
             }
 
             // Episode List Checklist (Requirement #14 & #15)
-            items(season.episodes) { ep ->
+            items(season.episodes, key = { ep -> ep.id }) { ep ->
                 val nextEp = progress?.nextEpisode
                 val isNext = nextEp?.id == ep.id
                 val isWatched = progress?.watchedEpisodeIds?.contains(ep.id) == true
