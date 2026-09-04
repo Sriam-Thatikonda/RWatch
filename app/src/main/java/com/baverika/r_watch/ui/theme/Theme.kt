@@ -12,7 +12,6 @@ val SurfaceCardBorder = Color(0xFF2D4056)
 
 val PrimaryGold = Color(0xFFF5C518)
 val SecondaryIndigo = Color(0xFF6366F1)
-val AccentCyan = Color(0xFF0EA5E9)
 val TextPrimary = Color(0xFFF1F5F9)
 val TextSecondary = Color(0xFF94A3B8)
 val TextMuted = Color(0xFF64748B)
