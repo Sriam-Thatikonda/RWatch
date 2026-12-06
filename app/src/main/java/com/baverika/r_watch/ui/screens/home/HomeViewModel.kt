@@ -5,13 +5,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.baverika.r_watch.data.local.entity.WatchStatus
 import com.baverika.r_watch.data.local.model.UserMediaWithMedia
-import com.baverika.r_watch.data.model.EpisodeModel
 import com.baverika.r_watch.data.repository.EpisodeRepository
 import com.baverika.r_watch.data.repository.SeriesProgressSummary
 import com.baverika.r_watch.data.repository.UserMediaRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 data class ContinueWatchingItem(
@@ -22,6 +22,7 @@ data class ContinueWatchingItem(
 data class HomeUiState(
     val continueWatching: List<ContinueWatchingItem> = emptyList(),
     val currentlyWatching: List<UserMediaWithMedia> = emptyList(),
+    val seriesProgressMap: Map<String, Int> = emptyMap(),
     val recentlyWatched: List<UserMediaWithMedia> = emptyList(),
     val planToWatch: List<UserMediaWithMedia> = emptyList(),
     val isLoading: Boolean = true
@@ -36,12 +37,17 @@ class HomeViewModel(
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     init {
-        loadHomeData()
+        observeHomeData()
     }
 
-    fun loadHomeData() {
+    private fun observeHomeData() {
         viewModelScope.launch {
-            userMediaRepository.getAllUserMedia().collect { allMedia ->
+            combine(
+                userMediaRepository.getAllUserMedia(),
+                episodeRepository.observeWatchedEpisodesCount()
+            ) { allMedia, _ ->
+                allMedia
+            }.collect { allMedia ->
                 val currentlyWatching = allMedia.filter {
                     WatchStatus.fromString(it.userMedia.status) == WatchStatus.WATCHING
                 }
@@ -56,9 +62,11 @@ class HomeViewModel(
                     .take(5)
 
                 val continueWatchingList = mutableListOf<ContinueWatchingItem>()
+                val progressMap = mutableMapOf<String, Int>()
                 for (item in currentlyWatching) {
                     if (item.media.mediaType == "SERIES") {
                         val progress = episodeRepository.getSeriesProgress(item.userMedia.id, item.media.id)
+                        progressMap[item.media.id] = progress.percentageComplete
                         if (progress.nextEpisode != null || progress.watchedEpisodes > 0) {
                             continueWatchingList.add(ContinueWatchingItem(item, progress))
                         }
@@ -68,6 +76,7 @@ class HomeViewModel(
                 _uiState.value = HomeUiState(
                     continueWatching = continueWatchingList,
                     currentlyWatching = currentlyWatching,
+                    seriesProgressMap = progressMap,
                     recentlyWatched = recentlyWatched,
                     planToWatch = planToWatch,
                     isLoading = false
@@ -84,7 +93,6 @@ class HomeViewModel(
                 episodeId = nextEp.id,
                 watched = true
             )
-            loadHomeData()
         }
     }
 

@@ -32,6 +32,14 @@ interface MediaDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMediaGenreCrossRefs(refs: List<MediaGenreCrossRef>)
 
+    @Query("""
+        SELECT g.* FROM genre g
+        INNER JOIN media_genre_cross_ref ref ON g.id = ref.genre_id
+        WHERE ref.media_id = :mediaId
+        ORDER BY g.name ASC
+    """)
+    suspend fun getGenresForMedia(mediaId: String): List<GenreEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSeasons(seasons: List<SeasonEntity>)
 

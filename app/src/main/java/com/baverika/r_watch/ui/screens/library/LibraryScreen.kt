@@ -1,5 +1,6 @@
 package com.baverika.r_watch.ui.screens.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,11 +24,14 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.FilterListOff
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +40,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Tab
@@ -53,12 +58,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import coil.compose.SubcomposeAsyncImage
 import com.baverika.r_watch.data.local.entity.WatchStatus
 import com.baverika.r_watch.data.local.model.UserMediaWithMedia
 import com.baverika.r_watch.ui.components.MediaPosterCard
+import com.baverika.r_watch.ui.components.PosterFallbackUI
 import com.baverika.r_watch.ui.components.StatusBadge
 import com.baverika.r_watch.ui.theme.DarkBg
 import com.baverika.r_watch.ui.theme.PrimaryGold
@@ -68,6 +76,7 @@ import com.baverika.r_watch.ui.theme.SurfaceDark
 import com.baverika.r_watch.ui.theme.TextMuted
 import com.baverika.r_watch.ui.theme.TextPrimary
 import com.baverika.r_watch.ui.theme.TextSecondary
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,10 +112,9 @@ fun LibraryScreen(
                 )
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Sort Dropdown button
                     Box {
                         IconButton(onClick = { isSortMenuExpanded = true }) {
-                            Icon(imageVector = Icons.Default.Sort, contentDescription = "Sort", tint = PrimaryGold)
+                            Icon(imageVector = Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort", tint = PrimaryGold)
                         }
 
                         DropdownMenu(
@@ -132,10 +140,9 @@ fun LibraryScreen(
                         }
                     }
 
-                    // Grid / List Toggle
                     IconButton(onClick = { viewModel.toggleViewMode() }) {
                         Icon(
-                            imageVector = if (uiState.isGridView) Icons.Default.List else Icons.Default.GridView,
+                            imageVector = if (uiState.isGridView) Icons.AutoMirrored.Filled.List else Icons.Default.GridView,
                             contentDescription = "Toggle View Mode",
                             tint = TextSecondary
                         )
@@ -145,7 +152,6 @@ fun LibraryScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Local Search Field (Offline instant search)
             OutlinedTextField(
                 value = uiState.searchQuery,
                 onValueChange = { viewModel.setSearchQuery(it) },
@@ -232,12 +238,24 @@ fun LibraryScreen(
             }
         }
 
-        // Library Items Count Bar
-        Text(
-            text = "Showing ${uiState.items.size} item(s)",
-            style = MaterialTheme.typography.labelSmall.copy(color = TextMuted),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-        )
+        // Library Items Count & Active Sort Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val countLabel = if (uiState.items.size == 1) "1 item" else "${uiState.items.size} items"
+            Text(
+                text = "Showing $countLabel",
+                style = MaterialTheme.typography.labelSmall.copy(color = TextMuted)
+            )
+            Text(
+                text = "Sorted by ${uiState.sortOption.label}",
+                style = MaterialTheme.typography.labelSmall.copy(color = TextSecondary)
+            )
+        }
 
         if (uiState.items.isEmpty()) {
             Box(
@@ -246,20 +264,38 @@ fun LibraryScreen(
                     .padding(32.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = if (uiState.rawCount == 0) "No titles added to R-Watch yet." else "No matching items found.",
-                    style = MaterialTheme.typography.bodyMedium.copy(color = TextMuted)
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = if (uiState.rawCount == 0) Icons.Default.Movie else Icons.Default.FilterListOff,
+                        contentDescription = null,
+                        tint = TextMuted,
+                        modifier = Modifier.size(44.dp)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (uiState.rawCount == 0) "No titles added to R-Watch yet." else "No matching items found.",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = TextMuted)
+                    )
+                    if (uiState.rawCount > 0) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        OutlinedButton(
+                            onClick = { viewModel.clearFilters() },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, SurfaceCardBorder)
+                        ) {
+                            Text("Clear Filters", color = PrimaryGold, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         } else if (uiState.isGridView) {
-            // Grid Layout
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 120.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 80.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                items(uiState.items) { item ->
+                items(uiState.items, key = { it.userMedia.id }) { item ->
                     MediaPosterCard(
                         title = item.media.title,
                         posterPath = item.media.posterPath,
@@ -267,17 +303,17 @@ fun LibraryScreen(
                         year = item.media.year,
                         rating = item.userMedia.personalRating ?: item.media.rating,
                         status = WatchStatus.fromString(item.userMedia.status),
-                        onClick = { onNavigateToMediaDetails(item.media.id) }
+                        onClick = { onNavigateToMediaDetails(item.media.id) },
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
         } else {
-            // List Layout
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 80.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(uiState.items) { item ->
+                items(uiState.items, key = { it.userMedia.id }) { item ->
                     LibraryListItem(
                         item = item,
                         onClick = { onNavigateToMediaDetails(item.media.id) }
@@ -303,15 +339,40 @@ fun LibraryListItem(
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Title & Info
+        Box(
+            modifier = Modifier
+                .width(46.dp)
+                .height(68.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(SurfaceDark)
+        ) {
+            if (!item.media.posterPath.isNullOrBlank()) {
+                SubcomposeAsyncImage(
+                    model = item.media.posterPath,
+                    contentDescription = item.media.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    error = { PosterFallbackUI(title = item.media.title, mediaType = item.media.mediaType) }
+                )
+            } else {
+                PosterFallbackUI(title = item.media.title, mediaType = item.media.mediaType)
+            }
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.media.title,
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary
-                )
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
+
+            Spacer(modifier = Modifier.height(2.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -324,10 +385,25 @@ fun LibraryListItem(
                         style = MaterialTheme.typography.labelSmall.copy(color = TextMuted)
                     )
                 }
-                if (item.userMedia.personalRating != null) {
+                val displayRating = item.userMedia.personalRating ?: item.media.rating
+                if (displayRating != null && displayRating > 0f) {
                     Text(
-                        text = " · My Rating: ⭐ ${item.userMedia.personalRating}",
-                        style = MaterialTheme.typography.labelSmall.copy(color = PrimaryGold, fontWeight = FontWeight.Bold)
+                        text = " · ",
+                        style = MaterialTheme.typography.labelSmall.copy(color = TextMuted)
+                    )
+                    Icon(
+                        imageVector = Icons.Default.Star,
+                        contentDescription = null,
+                        tint = PrimaryGold,
+                        modifier = Modifier.size(11.dp)
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text(
+                        text = String.format(Locale.US, "%.1f", displayRating),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = PrimaryGold,
+                            fontWeight = FontWeight.Bold
+                        )
                     )
                 }
             }

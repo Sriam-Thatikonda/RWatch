@@ -1,7 +1,9 @@
 package com.baverika.r_watch.ui.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -84,15 +86,22 @@ fun RWatchApp() {
     val searchViewModel: SearchViewModel = viewModel(
         factory = SearchViewModel.Factory(context.mediaRepository, context.userMediaRepository)
     )
-    val detailsViewModel: DetailsViewModel = viewModel(
-        factory = DetailsViewModel.Factory(context.mediaRepository, context.userMediaRepository, context.episodeRepository)
-    )
     val statisticsViewModel: StatisticsViewModel = viewModel(
         factory = StatisticsViewModel.Factory(context.statisticsRepository)
     )
     val settingsViewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.Factory(context.backupRepository, context.mediaRepository)
     )
+
+    val navigateToTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -118,15 +127,7 @@ fun RWatchApp() {
                                 )
                             },
                             selected = selected,
-                            onClick = {
-                                navController.navigate(item.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navigateToTab(item.route) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = PrimaryGold,
                                 selectedTextColor = PrimaryGold,
@@ -147,6 +148,8 @@ fun RWatchApp() {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
         ) {
             composable(Screen.Home.route) {
                 HomeScreen(
@@ -158,7 +161,7 @@ fun RWatchApp() {
                             navController.navigate("series_details/$mediaId")
                         }
                     },
-                    onNavigateToSearch = { navController.navigate(Screen.Search.route) }
+                    onNavigateToSearch = { navigateToTab(Screen.Search.route) }
                 )
             }
 
@@ -201,6 +204,14 @@ fun RWatchApp() {
                 arguments = listOf(navArgument("mediaId") { type = NavType.StringType })
             ) { backStackEntry ->
                 val mediaId = backStackEntry.arguments?.getString("mediaId") ?: ""
+                val detailsViewModel: DetailsViewModel = viewModel(
+                    viewModelStoreOwner = backStackEntry,
+                    factory = DetailsViewModel.Factory(
+                        context.mediaRepository,
+                        context.userMediaRepository,
+                        context.episodeRepository
+                    )
+                )
                 MovieDetailsScreen(
                     mediaId = mediaId,
                     viewModel = detailsViewModel,
@@ -213,6 +224,14 @@ fun RWatchApp() {
                 arguments = listOf(navArgument("mediaId") { type = NavType.StringType })
             ) { backStackEntry ->
                 val mediaId = backStackEntry.arguments?.getString("mediaId") ?: ""
+                val detailsViewModel: DetailsViewModel = viewModel(
+                    viewModelStoreOwner = backStackEntry,
+                    factory = DetailsViewModel.Factory(
+                        context.mediaRepository,
+                        context.userMediaRepository,
+                        context.episodeRepository
+                    )
+                )
                 SeriesDetailsScreen(
                     mediaId = mediaId,
                     viewModel = detailsViewModel,

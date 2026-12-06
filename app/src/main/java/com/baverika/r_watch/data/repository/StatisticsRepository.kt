@@ -72,8 +72,8 @@ class StatisticsRepository(
         val totalEpisodesWatched = seasonEpisodeDao.getTotalWatchedEpisodesAllTime()
         val episodesWatchedThisYear = seasonEpisodeDao.getWatchedEpisodesSince(startOfYear)
 
-        // Estimated episode watch time ~45 mins per episode
-        val totalEpisodeMinutes = totalEpisodesWatched * 45L
+        // Use actual cached episode/series runtime with 45m fallback
+        val totalEpisodeMinutes = seasonEpisodeDao.getTotalWatchedEpisodeMinutes()
         val totalMinutes = totalMovieMinutes + totalEpisodeMinutes
         val totalHours = (totalMinutes / 60).toInt()
 

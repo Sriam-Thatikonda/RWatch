@@ -23,6 +23,8 @@ data class DetailsUiState(
     val currentSeasonModel: SeasonModel? = null,
     val seriesProgress: SeriesProgressSummary? = null,
     val isLoading: Boolean = true,
+    val isSeasonLoading: Boolean = false,
+    val seasonErrorMessage: String? = null,
     val isRefreshingMetadata: Boolean = false,
     val errorMessage: String? = null,
     val messageToast: String? = null
@@ -40,62 +42,98 @@ class DetailsViewModel(
     private var currentMediaId: String? = null
 
     fun loadDetails(mediaId: String, isInitialLoad: Boolean = true) {
+        val isNewMedia = currentMediaId != mediaId
         currentMediaId = mediaId
+
         viewModelScope.launch {
-            if (isInitialLoad || _uiState.value.mediaModel == null) {
-                _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            if (isNewMedia) {
+                _uiState.value = DetailsUiState(isLoading = true)
             }
+            fetchAndUpdateDetails(mediaId, showFullLoader = isInitialLoad || isNewMedia || _uiState.value.mediaModel == null)
+        }
+    }
 
-            val userMedia = userMediaRepository.getUserMediaWithMediaByMediaId(mediaId)
-            val mediaResult = mediaRepository.getMediaDetails(mediaId)
+    private suspend fun fetchAndUpdateDetails(mediaId: String, showFullLoader: Boolean) {
+        if (showFullLoader) {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+        }
 
-            mediaResult.onSuccess { mediaModel ->
-                var progress: SeriesProgressSummary? = null
-                var seasonModel: SeasonModel? = null
+        val userMedia = userMediaRepository.getUserMediaWithMediaByMediaId(mediaId)
+        val mediaResult = mediaRepository.getMediaDetails(mediaId)
 
-                if (mediaModel.mediaType == "SERIES") {
-                    if (userMedia != null) {
-                        progress = episodeRepository.getSeriesProgress(userMedia.userMedia.id, mediaId)
-                    }
-                    val targetSeasonNum = if (mediaModel.seasons.any { it.seasonNumber == _uiState.value.selectedSeasonNumber }) {
-                        _uiState.value.selectedSeasonNumber
-                    } else {
-                        mediaModel.seasons.firstOrNull { it.seasonNumber == 1 }?.seasonNumber
-                            ?: mediaModel.seasons.firstOrNull()?.seasonNumber
-                            ?: 1
-                    }
+        mediaResult.onSuccess { mediaModel ->
+            var progress: SeriesProgressSummary? = null
+            var seasonModel: SeasonModel? = null
+            var seasonError: String? = null
 
-                    val selectedSeason = mediaModel.seasons.firstOrNull { it.seasonNumber == targetSeasonNum }
-                    if (selectedSeason != null) {
-                        seasonModel = mediaRepository.getSeasonDetails(mediaId, selectedSeason.seasonNumber).getOrDefault(selectedSeason)
-                    }
+            if (mediaModel.mediaType == "SERIES") {
+                if (userMedia != null) {
+                    progress = episodeRepository.getSeriesProgress(userMedia.userMedia.id, mediaId)
+                }
+                val targetSeasonNum = if (mediaModel.seasons.any { it.seasonNumber == _uiState.value.selectedSeasonNumber }) {
+                    _uiState.value.selectedSeasonNumber
+                } else {
+                    mediaModel.seasons.firstOrNull { it.seasonNumber == 1 }?.seasonNumber
+                        ?: mediaModel.seasons.firstOrNull()?.seasonNumber
+                        ?: 1
                 }
 
-                _uiState.value = _uiState.value.copy(
-                    mediaModel = mediaModel,
-                    userMediaWithMedia = userMedia,
-                    currentSeasonModel = seasonModel,
-                    seriesProgress = progress,
-                    selectedSeasonNumber = seasonModel?.seasonNumber ?: _uiState.value.selectedSeasonNumber,
-                    isLoading = false
-                )
-            }.onFailure { err ->
-                _uiState.value = _uiState.value.copy(
-                    userMediaWithMedia = userMedia,
-                    isLoading = false,
-                    errorMessage = err.message ?: "Failed to load details"
-                )
+                val selectedSeason = mediaModel.seasons.firstOrNull { it.seasonNumber == targetSeasonNum }
+                if (selectedSeason != null) {
+                    val seasonResult = mediaRepository.getSeasonDetails(mediaId, selectedSeason.seasonNumber)
+                    seasonResult.onSuccess { loaded ->
+                        seasonModel = loaded
+                    }.onFailure { err ->
+                        seasonModel = selectedSeason.copy(episodes = emptyList())
+                        seasonError = err.message ?: "Unable to load episodes for ${selectedSeason.name}."
+                    }
+                }
             }
+
+            _uiState.value = _uiState.value.copy(
+                mediaModel = mediaModel,
+                userMediaWithMedia = userMedia,
+                currentSeasonModel = seasonModel,
+                seriesProgress = progress,
+                selectedSeasonNumber = seasonModel?.seasonNumber ?: _uiState.value.selectedSeasonNumber,
+                isLoading = false,
+                isSeasonLoading = false,
+                seasonErrorMessage = seasonError,
+                errorMessage = null
+            )
+        }.onFailure { err ->
+            _uiState.value = _uiState.value.copy(
+                userMediaWithMedia = userMedia,
+                isLoading = false,
+                errorMessage = err.message ?: "Failed to load details"
+            )
         }
     }
 
     fun selectSeason(seasonNumber: Int) {
         val mediaId = currentMediaId ?: return
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(selectedSeasonNumber = seasonNumber)
+            _uiState.value = _uiState.value.copy(
+                selectedSeasonNumber = seasonNumber,
+                isSeasonLoading = true,
+                seasonErrorMessage = null
+            )
             val seasonResult = mediaRepository.getSeasonDetails(mediaId, seasonNumber)
             seasonResult.onSuccess { s ->
-                _uiState.value = _uiState.value.copy(currentSeasonModel = s)
+                _uiState.value = _uiState.value.copy(
+                    currentSeasonModel = s,
+                    isSeasonLoading = false,
+                    seasonErrorMessage = null
+                )
+            }.onFailure { err ->
+                val fallbackSeason = _uiState.value.mediaModel?.seasons
+                    ?.firstOrNull { it.seasonNumber == seasonNumber }
+                    ?.copy(episodes = emptyList())
+                _uiState.value = _uiState.value.copy(
+                    currentSeasonModel = fallbackSeason,
+                    isSeasonLoading = false,
+                    seasonErrorMessage = err.message ?: "Unable to load episodes for Season $seasonNumber."
+                )
             }
         }
     }
@@ -104,7 +142,8 @@ class DetailsViewModel(
         val media = _uiState.value.mediaModel ?: return
         viewModelScope.launch {
             userMediaRepository.addToLibrary(media, status)
-            currentMediaId?.let { loadDetails(it, isInitialLoad = false) }
+            currentMediaId?.let { fetchAndUpdateDetails(it, showFullLoader = false) }
+            _uiState.value = _uiState.value.copy(messageToast = "Added to R-Watch")
         }
     }
 
@@ -112,7 +151,7 @@ class DetailsViewModel(
         val um = _uiState.value.userMediaWithMedia?.userMedia ?: return
         viewModelScope.launch {
             userMediaRepository.updateWatchStatus(um.id, status)
-            currentMediaId?.let { loadDetails(it, isInitialLoad = false) }
+            currentMediaId?.let { fetchAndUpdateDetails(it, showFullLoader = false) }
         }
     }
 
@@ -120,7 +159,10 @@ class DetailsViewModel(
         val um = _uiState.value.userMediaWithMedia?.userMedia ?: return
         viewModelScope.launch {
             userMediaRepository.updatePersonalRating(um.id, rating)
-            currentMediaId?.let { loadDetails(it, isInitialLoad = false) }
+            currentMediaId?.let { fetchAndUpdateDetails(it, showFullLoader = false) }
+            _uiState.value = _uiState.value.copy(
+                messageToast = if (rating == null) "Rating cleared" else "Rating saved"
+            )
         }
     }
 
@@ -128,7 +170,8 @@ class DetailsViewModel(
         val um = _uiState.value.userMediaWithMedia?.userMedia ?: return
         viewModelScope.launch {
             userMediaRepository.updateNotes(um.id, notes)
-            currentMediaId?.let { loadDetails(it, isInitialLoad = false) }
+            currentMediaId?.let { fetchAndUpdateDetails(it, showFullLoader = false) }
+            _uiState.value = _uiState.value.copy(messageToast = "Notes saved")
         }
     }
 
@@ -136,7 +179,7 @@ class DetailsViewModel(
         val um = _uiState.value.userMediaWithMedia?.userMedia ?: return
         viewModelScope.launch {
             episodeRepository.toggleEpisodeWatched(um.id, episodeId, watched)
-            currentMediaId?.let { loadDetails(it, isInitialLoad = false) }
+            currentMediaId?.let { fetchAndUpdateDetails(it, showFullLoader = false) }
         }
     }
 
@@ -144,7 +187,7 @@ class DetailsViewModel(
         val um = _uiState.value.userMediaWithMedia?.userMedia ?: return
         viewModelScope.launch {
             episodeRepository.toggleSeasonWatched(um.id, seasonId, watched)
-            currentMediaId?.let { loadDetails(it, isInitialLoad = false) }
+            currentMediaId?.let { fetchAndUpdateDetails(it, showFullLoader = false) }
         }
     }
 
@@ -158,7 +201,7 @@ class DetailsViewModel(
             _uiState.value = _uiState.value.copy(isRefreshingMetadata = true)
             val result = mediaRepository.refreshMetadata(mediaId)
             result.onSuccess {
-                loadDetails(mediaId)
+                fetchAndUpdateDetails(mediaId, showFullLoader = false)
                 _uiState.value = _uiState.value.copy(
                     isRefreshingMetadata = false,
                     messageToast = "Metadata refreshed successfully!"

@@ -215,12 +215,22 @@ class BackupRepository(
                 personalRating = item.personalRating,
                 notes = item.notes,
                 dateAdded = parseTimestamp(item.dateAdded, now),
-                dateStarted = parseTimestamp(item.dateStarted, if (watchStatus == WatchStatus.WATCHING || watchStatus == WatchStatus.WATCHED) now else 0),
-                dateCompleted = parseTimestamp(item.dateCompleted, if (watchStatus == WatchStatus.WATCHED) now else 0),
-                createdAt = now,
+                dateStarted = parseOptionalTimestamp(
+                    item.dateStarted,
+                    if (watchStatus == WatchStatus.WATCHING || watchStatus == WatchStatus.WATCHED) now else null
+                ),
+                dateCompleted = parseOptionalTimestamp(
+                    item.dateCompleted,
+                    if (watchStatus == WatchStatus.WATCHED) now else null
+                ),
+                createdAt = existingUserMedia?.createdAt ?: now,
                 updatedAt = now
             )
-            userMediaDao.insertUserMedia(userMediaEntity)
+            if (existingUserMedia != null) {
+                userMediaDao.updateUserMedia(userMediaEntity)
+            } else {
+                userMediaDao.insertUserMedia(userMediaEntity)
+            }
 
             // Save Seasons & Episodes if present
             if (!item.seasons.isNullOrEmpty()) {
@@ -316,6 +326,15 @@ class BackupRepository(
     }
 
     private fun parseTimestamp(dateStr: String?, defaultVal: Long): Long {
+        if (dateStr.isNullOrBlank()) return defaultVal
+        return try {
+            dateFormat.parse(dateStr)?.time ?: dateStr.toLongOrNull() ?: defaultVal
+        } catch (e: Exception) {
+            dateStr.toLongOrNull() ?: defaultVal
+        }
+    }
+
+    private fun parseOptionalTimestamp(dateStr: String?, defaultVal: Long?): Long? {
         if (dateStr.isNullOrBlank()) return defaultVal
         return try {
             dateFormat.parse(dateStr)?.time ?: dateStr.toLongOrNull() ?: defaultVal

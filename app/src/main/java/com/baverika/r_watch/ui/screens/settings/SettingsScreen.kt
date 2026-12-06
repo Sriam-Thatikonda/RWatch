@@ -4,6 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,10 +25,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -33,6 +39,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -52,6 +59,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baverika.r_watch.ui.theme.DarkBg
@@ -63,6 +72,9 @@ import com.baverika.r_watch.ui.theme.SurfaceDark
 import com.baverika.r_watch.ui.theme.TextMuted
 import com.baverika.r_watch.ui.theme.TextPrimary
 import com.baverika.r_watch.ui.theme.TextSecondary
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
@@ -72,9 +84,25 @@ fun SettingsScreen(
     val context = LocalContext.current
 
     var apiKeyInput by remember(uiState.apiKey) { mutableStateOf(uiState.apiKey) }
+    var isApiKeyVisible by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var importJsonText by remember { mutableStateOf("") }
-    var showExportDialog by remember { mutableStateOf(false) }
+
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportDataToUri(context, uri)
+        }
+    }
+
+    val openBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importDataFromUri(context, uri)
+        }
+    }
 
     LaunchedEffect(uiState.messageToast) {
         uiState.messageToast?.let { msg ->
@@ -98,7 +126,7 @@ fun SettingsScreen(
         )
 
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 80.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 1. TMDB API Key Configuration
@@ -107,7 +135,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = SurfaceCard),
                     shape = RoundedCornerShape(14.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceCardBorder)
+                    border = BorderStroke(1.dp, SurfaceCardBorder)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
@@ -159,6 +187,16 @@ fun SettingsScreen(
                             value = apiKeyInput,
                             onValueChange = { apiKeyInput = it },
                             placeholder = { Text("Paste TMDB API Key...", color = TextMuted) },
+                            visualTransformation = if (isApiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(onClick = { isApiKeyVisible = !isApiKeyVisible }) {
+                                    Icon(
+                                        imageVector = if (isApiKeyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = if (isApiKeyVisible) "Hide API key" else "Show API key",
+                                        tint = TextMuted
+                                    )
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -173,7 +211,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Button(
-                            onClick = { viewModel.setApiKey(context, apiKeyInput.trim()) },
+                            onClick = { viewModel.setApiKey(context, apiKeyInput) },
                             modifier = Modifier.align(Alignment.End),
                             colors = ButtonDefaults.buttonColors(containerColor = PrimaryGold, contentColor = Color.Black),
                             shape = RoundedCornerShape(8.dp)
@@ -184,19 +222,19 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. Personal Data Backup (Export & Import - Requirement #45)
+            // 2. Personal Data Backup (Local .json file + Copy/Paste)
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = SurfaceCard),
                     shape = RoundedCornerShape(14.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceCardBorder)
+                    border = BorderStroke(1.dp, SurfaceCardBorder)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text("Data Backup & Restore", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = TextPrimary))
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Export your personal watch library as a JSON file, or restore data from a previous backup.",
+                            text = "Save your personal watch library to a local .json file, or restore from a saved backup file or pasted JSON.",
                             style = MaterialTheme.typography.bodySmall.copy(color = TextMuted)
                         )
 
@@ -208,27 +246,62 @@ fun SettingsScreen(
                         ) {
                             Button(
                                 onClick = {
-                                    viewModel.exportData()
-                                    showExportDialog = true
+                                    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                                    createBackupLauncher.launch("rwatch_backup_$stamp.json")
                                 },
+                                enabled = !uiState.isBackupBusy,
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryGold, contentColor = Color.Black),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
                                 Icon(imageVector = Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Export JSON", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text("Save .json File", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                },
+                                enabled = !uiState.isBackupBusy,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, SurfaceCardBorder)
+                            ) {
+                                Icon(imageVector = Icons.Default.FolderOpen, contentDescription = null, tint = PrimaryGold, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Import .json", color = PrimaryGold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { viewModel.exportData() },
+                                enabled = !uiState.isBackupBusy,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, SurfaceCardBorder)
+                            ) {
+                                Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("View / Copy JSON", color = TextSecondary, fontSize = 11.sp)
                             }
 
                             OutlinedButton(
                                 onClick = { showImportDialog = true },
+                                enabled = !uiState.isBackupBusy,
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(10.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceCardBorder)
+                                border = BorderStroke(1.dp, SurfaceCardBorder)
                             ) {
-                                Icon(imageVector = Icons.Default.Upload, contentDescription = null, tint = PrimaryGold, modifier = Modifier.size(16.dp))
+                                Icon(imageVector = Icons.Default.ContentPaste, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Import JSON", color = PrimaryGold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text("Paste JSON", color = TextSecondary, fontSize = 11.sp)
                             }
                         }
                     }
@@ -241,7 +314,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = SurfaceCard),
                     shape = RoundedCornerShape(14.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceCardBorder)
+                    border = BorderStroke(1.dp, SurfaceCardBorder)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text("Maintenance", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = TextPrimary))
@@ -251,7 +324,7 @@ fun SettingsScreen(
                             onClick = { viewModel.clearSearchHistory() },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceCardBorder)
+                            border = BorderStroke(1.dp, SurfaceCardBorder)
                         ) {
                             Icon(imageVector = Icons.Default.Delete, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))
@@ -263,15 +336,14 @@ fun SettingsScreen(
         }
     }
 
-    // Export Dialog
-    if (showExportDialog && uiState.exportedJson != null) {
-        val jsonStr = uiState.exportedJson!!
+    // Export JSON Preview / Copy Dialog (driven reactively by exportedJson != null)
+    uiState.exportedJson?.let { jsonStr ->
         AlertDialog(
-            onDismissRequest = { showExportDialog = false },
+            onDismissRequest = { viewModel.clearExportedJson() },
             title = { Text("Backup JSON Export", color = TextPrimary) },
             text = {
                 Column {
-                    Text("Your R-Watch data export (version 1):", style = MaterialTheme.typography.bodySmall.copy(color = TextMuted))
+                    Text("Your R-Watch data export (version 2):", style = MaterialTheme.typography.bodySmall.copy(color = TextMuted))
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = jsonStr,
@@ -297,7 +369,7 @@ fun SettingsScreen(
                         val clip = ClipData.newPlainText("RWatch Backup JSON", jsonStr)
                         clipboard.setPrimaryClip(clip)
                         Toast.makeText(context, "Copied backup JSON to clipboard!", Toast.LENGTH_SHORT).show()
-                        showExportDialog = false
+                        viewModel.clearExportedJson()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = PrimaryGold, contentColor = Color.Black)
                 ) {
@@ -307,13 +379,13 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showExportDialog = false }) { Text("Close", color = TextMuted) }
+                TextButton(onClick = { viewModel.clearExportedJson() }) { Text("Close", color = TextMuted) }
             },
             containerColor = SurfaceDark
         )
     }
 
-    // Import Dialog (Requirement #45)
+    // Paste JSON Import Dialog
     if (showImportDialog) {
         AlertDialog(
             onDismissRequest = { showImportDialog = false },
@@ -342,13 +414,17 @@ fun SettingsScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        if (importJsonText.isNotBlank()) {
-                            viewModel.importData(importJsonText.trim())
-                            showImportDialog = false
-                            importJsonText = ""
-                        }
+                        viewModel.importData(importJsonText.trim())
+                        showImportDialog = false
+                        importJsonText = ""
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGold, contentColor = Color.Black)
+                    enabled = importJsonText.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryGold,
+                        contentColor = Color.Black,
+                        disabledContainerColor = SurfaceCard,
+                        disabledContentColor = TextMuted
+                    )
                 ) {
                     Text("Import Backup", fontWeight = FontWeight.Bold)
                 }

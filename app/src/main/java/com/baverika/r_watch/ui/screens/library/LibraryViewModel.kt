@@ -81,6 +81,15 @@ class LibraryViewModel(
         _uiState.value = _uiState.value.copy(isGridView = !_uiState.value.isGridView)
     }
 
+    fun clearFilters() {
+        _uiState.value = _uiState.value.copy(
+            mediaFilter = MediaTypeFilter.ALL,
+            statusFilter = null,
+            searchQuery = ""
+        )
+        applyFiltersAndSorting()
+    }
+
     private fun applyFiltersAndSorting() {
         val state = _uiState.value
         var filtered = allUserMediaList

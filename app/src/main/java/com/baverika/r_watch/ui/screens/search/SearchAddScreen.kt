@@ -1,5 +1,6 @@
 package com.baverika.r_watch.ui.screens.search
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,11 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,13 +68,14 @@ import com.baverika.r_watch.ui.components.PosterFallbackUI
 import com.baverika.r_watch.ui.components.StatusBadge
 import com.baverika.r_watch.ui.theme.DarkBg
 import com.baverika.r_watch.ui.theme.PrimaryGold
-import com.baverika.r_watch.ui.theme.StatusWatching
+import com.baverika.r_watch.ui.theme.StatusDropped
 import com.baverika.r_watch.ui.theme.SurfaceCard
 import com.baverika.r_watch.ui.theme.SurfaceCardBorder
 import com.baverika.r_watch.ui.theme.SurfaceDark
 import com.baverika.r_watch.ui.theme.TextMuted
 import com.baverika.r_watch.ui.theme.TextPrimary
 import com.baverika.r_watch.ui.theme.TextSecondary
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,7 +90,6 @@ fun SearchAddScreen(
             .fillMaxSize()
             .background(DarkBg)
     ) {
-        // Title
         Text(
             text = "Search Movies & TV Shows",
             style = MaterialTheme.typography.titleLarge.copy(
@@ -96,7 +99,6 @@ fun SearchAddScreen(
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
         )
 
-        // Debounced Search Input Box
         OutlinedTextField(
             value = uiState.query,
             onValueChange = { viewModel.onQueryChanged(it) },
@@ -126,7 +128,6 @@ fun SearchAddScreen(
             singleLine = true
         )
 
-        // Recent Searches Chips
         if (uiState.recentSearches.isNotEmpty() && uiState.query.isBlank()) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Row(
@@ -163,68 +164,115 @@ fun SearchAddScreen(
             }
         }
 
-        // Loading State
-        if (uiState.isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = PrimaryGold)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text("Searching TMDB...", color = TextMuted, style = MaterialTheme.typography.labelMedium)
+        when {
+            uiState.isLoading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(color = PrimaryGold)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text("Searching TMDB...", color = TextMuted, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
-            return
-        }
-
-        // Offline / Network Error Banner
-        if (uiState.errorMessage != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF3B1A1A))
-                    .border(1.dp, Color(0xFFE11D48), RoundedCornerShape(12.dp))
-                    .padding(16.dp)
-            ) {
-                Text(
-                    text = uiState.errorMessage!!,
-                    style = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFFCA5A5))
-                )
+            uiState.errorMessage != null -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF3B1A1A))
+                        .border(1.dp, StatusDropped, RoundedCornerShape(12.dp))
+                        .padding(16.dp)
+                ) {
+                    Text(
+                        text = uiState.errorMessage!!,
+                        style = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFFCA5A5))
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { viewModel.performExplicitSearch() },
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.5f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            tint = Color(0xFFFCA5A5),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Retry", color = Color(0xFFFCA5A5), fontWeight = FontWeight.Bold)
+                    }
+                }
             }
-        }
-
-        // Search Results List
-        if (uiState.results.isEmpty() && uiState.query.isNotBlank() && !uiState.isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("No online results found for '${uiState.query}'", color = TextMuted)
+            uiState.query.isBlank() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = TextMuted,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Find movies & TV series",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Type a title above to search TMDB and add it to your watchlist.",
+                            style = MaterialTheme.typography.bodySmall.copy(color = TextMuted),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 80.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(uiState.results) { item ->
-                    SearchResultCard(
-                        item = item,
-                        onAddClick = {
-                            viewModel.addToLibrary(item.mediaModel) { userMediaId ->
+            uiState.results.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No online results found for '${uiState.query}'",
+                        color = TextMuted,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+            else -> {
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(uiState.results, key = { it.mediaModel.id }) { item ->
+                        SearchResultCard(
+                            item = item,
+                            onAddClick = {
+                                viewModel.addToLibrary(item.mediaModel) {
+                                    onNavigateToMediaDetails(item.mediaModel.id)
+                                }
+                            },
+                            onOpenClick = {
                                 onNavigateToMediaDetails(item.mediaModel.id)
                             }
-                        },
-                        onOpenClick = {
-                            onNavigateToMediaDetails(item.mediaModel.id)
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }
@@ -245,7 +293,7 @@ fun SearchResultCard(
             .clickable(onClick = onOpenClick),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-        border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceCardBorder)
+        border = BorderStroke(1.dp, SurfaceCardBorder)
     ) {
         Row(
             modifier = Modifier
@@ -253,7 +301,6 @@ fun SearchResultCard(
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Poster
             Box(
                 modifier = Modifier
                     .width(75.dp)
@@ -276,7 +323,6 @@ fun SearchResultCard(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Details
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = media.title,
@@ -311,7 +357,10 @@ fun SearchResultCard(
                     if (media.rating != null && media.rating > 0) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(imageVector = Icons.Default.Star, contentDescription = null, tint = PrimaryGold, modifier = Modifier.size(10.dp))
-                        Text(text = String.format(" %.1f", media.rating), style = MaterialTheme.typography.labelSmall.copy(color = PrimaryGold, fontWeight = FontWeight.Bold))
+                        Text(
+                            text = String.format(Locale.US, " %.1f", media.rating),
+                            style = MaterialTheme.typography.labelSmall.copy(color = PrimaryGold, fontWeight = FontWeight.Bold)
+                        )
                     }
                 }
 
@@ -327,7 +376,6 @@ fun SearchResultCard(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Duplicate checking badge vs Add button (Requirement #11)
                 if (item.isAlreadyInLibrary && item.existingUserMedia != null) {
                     val status = WatchStatus.fromString(item.existingUserMedia.userMedia.status)
                     Row(
@@ -349,7 +397,7 @@ fun SearchResultCard(
                             shape = RoundedCornerShape(6.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
-                            Icon(imageVector = Icons.Default.OpenInNew, contentDescription = "Open", modifier = Modifier.size(12.dp), tint = PrimaryGold)
+                            Icon(imageVector = Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open", modifier = Modifier.size(12.dp), tint = PrimaryGold)
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Open", style = MaterialTheme.typography.labelSmall.copy(color = PrimaryGold, fontSize = 10.sp))
                         }
@@ -363,7 +411,7 @@ fun SearchResultCard(
                     ) {
                         Icon(imageVector = Icons.Default.Add, contentDescription = "Add", modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("+ Add to R-Watch", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp))
+                        Text("Add to R-Watch", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp))
                     }
                 }
             }

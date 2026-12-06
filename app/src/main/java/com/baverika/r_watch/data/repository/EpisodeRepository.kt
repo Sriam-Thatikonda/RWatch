@@ -39,6 +39,8 @@ class EpisodeRepository(
     private val seasonEpisodeDao: SeasonEpisodeDao,
     private val userMediaDao: UserMediaDao
 ) {
+    fun observeWatchedEpisodesCount(): Flow<Int> = seasonEpisodeDao.observeTotalWatchedEpisodes()
+
     suspend fun getSeriesProgress(userMediaId: String, mediaId: String): SeriesProgressSummary {
         val allEpisodes = mediaDao.getAllEpisodesForMedia(mediaId)
         val progressList = seasonEpisodeDao.getEpisodeProgressListForUserMedia(userMediaId)
@@ -110,35 +112,14 @@ class EpisodeRepository(
         }
 
         // Auto-update user series status intelligently
-        val userMedia = userMediaDao.getUserMediaById(userMediaId) ?: return
-        val summary = getSeriesProgress(userMediaId, userMedia.mediaId)
-
-        if (watched && summary.watchedEpisodes > 0 && userMedia.status == WatchStatus.PLAN_TO_WATCH.name) {
-            userMediaDao.updateUserMedia(
-                userMedia.copy(
-                    status = WatchStatus.WATCHING.name,
-                    dateStarted = userMedia.dateStarted ?: now,
-                    updatedAt = now
-                )
-            )
-        } else if (summary.watchedEpisodes == summary.totalEpisodes && summary.totalEpisodes > 0) {
-            userMediaDao.updateUserMedia(
-                userMedia.copy(
-                    status = WatchStatus.WATCHED.name,
-                    dateCompleted = userMedia.dateCompleted ?: now,
-                    updatedAt = now
-                )
-            )
-        }
+        syncSeriesStatusAfterEpisodeChange(userMediaId, watched, now)
     }
 
     suspend fun toggleSeasonWatched(userMediaId: String, seasonId: String, watched: Boolean) {
         val now = System.currentTimeMillis()
 
-        // Ensure all episode progress entities exist
-        val seasonEpisodes = mediaDao.getAllEpisodesForMedia(
-            mediaDao.getSeasonsListForMedia(seasonId.split("_s")[0]).firstOrNull()?.mediaId ?: ""
-        ).filter { it.seasonId == seasonId }
+        // Ensure all episode progress entities exist for this season
+        val seasonEpisodes = mediaDao.getEpisodesListForSeason(seasonId)
 
         for (ep in seasonEpisodes) {
             val existing = seasonEpisodeDao.getProgressForEpisode(userMediaId, ep.id)
@@ -162,25 +143,44 @@ class EpisodeRepository(
             watchedAt = if (watched) now else null
         )
 
+        syncSeriesStatusAfterEpisodeChange(userMediaId, watched, now)
+    }
+
+    private suspend fun syncSeriesStatusAfterEpisodeChange(
+        userMediaId: String,
+        watched: Boolean,
+        now: Long
+    ) {
         val userMedia = userMediaDao.getUserMediaById(userMediaId) ?: return
         val summary = getSeriesProgress(userMediaId, userMedia.mediaId)
 
-        if (summary.watchedEpisodes == summary.totalEpisodes && summary.totalEpisodes > 0) {
-            userMediaDao.updateUserMedia(
+        val updated = when {
+            summary.watchedEpisodes == summary.totalEpisodes && summary.totalEpisodes > 0 -> {
                 userMedia.copy(
                     status = WatchStatus.WATCHED.name,
+                    dateStarted = userMedia.dateStarted ?: now,
                     dateCompleted = userMedia.dateCompleted ?: now,
                     updatedAt = now
                 )
-            )
-        } else if (watched && userMedia.status == WatchStatus.PLAN_TO_WATCH.name) {
-            userMediaDao.updateUserMedia(
+            }
+            !watched && (userMedia.status == WatchStatus.WATCHED.name || userMedia.status == WatchStatus.WATCHING.name) -> {
+                val nextStatus = if (summary.watchedEpisodes > 0) WatchStatus.WATCHING else WatchStatus.PLAN_TO_WATCH
+                userMedia.copy(
+                    status = nextStatus.name,
+                    dateCompleted = null,
+                    updatedAt = now
+                )
+            }
+            watched && summary.watchedEpisodes > 0 && userMedia.status == WatchStatus.PLAN_TO_WATCH.name -> {
                 userMedia.copy(
                     status = WatchStatus.WATCHING.name,
                     dateStarted = userMedia.dateStarted ?: now,
                     updatedAt = now
                 )
-            )
+            }
+            else -> userMedia.copy(updatedAt = now)
         }
+
+        userMediaDao.updateUserMedia(updated)
     }
 }

@@ -47,6 +47,18 @@ interface SeasonEpisodeDao {
     @Query("SELECT COUNT(*) FROM episode_progress WHERE watched = 1")
     suspend fun getTotalWatchedEpisodesAllTime(): Int
 
+    @Query("SELECT COUNT(*) FROM episode_progress WHERE watched = 1")
+    fun observeTotalWatchedEpisodes(): Flow<Int>
+
+    @Query("""
+        SELECT COALESCE(SUM(COALESCE(e.runtime, m.runtime, 45)), 0)
+        FROM episode_progress ep
+        INNER JOIN episode e ON ep.episode_id = e.id
+        INNER JOIN media m ON e.media_id = m.id
+        WHERE ep.watched = 1
+    """)
+    suspend fun getTotalWatchedEpisodeMinutes(): Long
+
     @Query("SELECT COUNT(*) FROM episode_progress WHERE watched = 1 AND watched_at >= :startTime")
     suspend fun getWatchedEpisodesSince(startTime: Long): Int
 

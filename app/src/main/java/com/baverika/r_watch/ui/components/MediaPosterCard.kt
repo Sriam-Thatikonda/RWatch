@@ -19,11 +19,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import java.util.Locale
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,11 +88,10 @@ fun MediaPosterCard(
     status: WatchStatus? = null,
     progressPercentage: Int? = null,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier.width(130.dp)
 ) {
     Column(
         modifier = modifier
-            .width(130.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
     ) {
@@ -116,7 +116,11 @@ fun MediaPosterCard(
                                 .background(SurfaceCard),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Loading...", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                            CircularProgressIndicator(
+                                color = PrimaryGold.copy(alpha = 0.6f),
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     },
                     error = {
@@ -180,7 +184,7 @@ fun MediaPosterCard(
                         )
                         Spacer(modifier = Modifier.width(2.dp))
                         Text(
-                            text = String.format("%.1f", rating),
+                            text = String.format(Locale.US, "%.1f", rating),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 color = PrimaryGold,
                                 fontWeight = FontWeight.Bold,
@@ -192,18 +196,24 @@ fun MediaPosterCard(
             }
 
             // Bottom status badge or progress bar
+            val hasProgress = progressPercentage != null && progressPercentage > 0
             if (status != null) {
                 StatusBadge(
                     status = status,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(6.dp)
+                        .padding(
+                            start = 6.dp,
+                            end = 6.dp,
+                            top = 6.dp,
+                            bottom = if (hasProgress) 9.dp else 6.dp
+                        )
                 )
             }
 
-            if (progressPercentage != null && progressPercentage > 0) {
+            if (hasProgress) {
                 LinearProgressIndicator(
-                    progress = { progressPercentage / 100f },
+                    progress = { progressPercentage!! / 100f },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()

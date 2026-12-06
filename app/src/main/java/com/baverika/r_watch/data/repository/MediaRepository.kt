@@ -42,7 +42,8 @@ class MediaRepository(
         val cachedEntity = mediaDao.getMediaById(mediaId)
         if (cachedEntity != null && !forceRefresh) {
             val seasons = loadCachedSeasons(mediaId)
-            return Result.success(cachedEntity.toDomainModel(seasons))
+            val genres = mediaDao.getGenresForMedia(mediaId).map { GenreModel(it.id, it.name) }
+            return Result.success(cachedEntity.toDomainModel(seasons, genres))
         }
 
         val (provider, providerId, type) = parseMediaId(mediaId)
@@ -246,7 +247,10 @@ class MediaRepository(
         return Triple(provider, providerId, type)
     }
 
-    private fun MediaEntity.toDomainModel(seasons: List<SeasonModel>): MediaItemModel {
+    private fun MediaEntity.toDomainModel(
+        seasons: List<SeasonModel>,
+        genres: List<GenreModel> = emptyList()
+    ): MediaItemModel {
         return MediaItemModel(
             id = id,
             provider = provider,
@@ -264,6 +268,7 @@ class MediaRepository(
             voteCount = voteCount,
             director = director,
             castSummary = castSummary,
+            genres = genres,
             seasons = seasons
         )
     }

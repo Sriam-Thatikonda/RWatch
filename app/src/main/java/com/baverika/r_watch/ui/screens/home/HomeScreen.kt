@@ -1,5 +1,6 @@
 package com.baverika.r_watch.ui.screens.home
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,9 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -34,12 +33,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +57,7 @@ import com.baverika.r_watch.ui.components.PosterFallbackUI
 import com.baverika.r_watch.ui.theme.DarkBg
 import com.baverika.r_watch.ui.theme.PrimaryGold
 import com.baverika.r_watch.ui.theme.SecondaryIndigo
+import com.baverika.r_watch.ui.theme.StatusWatched
 import com.baverika.r_watch.ui.theme.SurfaceCard
 import com.baverika.r_watch.ui.theme.SurfaceCardBorder
 import com.baverika.r_watch.ui.theme.SurfaceDark
@@ -75,10 +75,6 @@ fun HomeScreen(
     onNavigateToSearch: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-
-    LaunchedEffect(Unit) {
-        viewModel.loadHomeData()
-    }
 
     Column(
         modifier = Modifier
@@ -149,98 +145,111 @@ fun HomeScreen(
             }
         }
 
-        if (uiState.isLoading) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = PrimaryGold)
-            }
-            return
-        }
-
         val hasContent = uiState.continueWatching.isNotEmpty() ||
                 uiState.currentlyWatching.isNotEmpty() ||
                 uiState.recentlyWatched.isNotEmpty() ||
                 uiState.planToWatch.isNotEmpty()
 
-        if (!hasContent) {
-            EmptyHomeState(onNavigateToSearch = onNavigateToSearch)
-            return
-        }
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 80.dp)
-        ) {
-            // 1. Continue Watching
-            if (uiState.continueWatching.isNotEmpty()) {
-                item {
-                    SectionHeader("Continue Watching")
-                }
-                items(uiState.continueWatching) { item ->
-                    ContinueWatchingCard(
-                        item = item,
-                        onCardClick = { onNavigateToMediaDetails(item.userMediaWithMedia.media.id) },
-                        onMarkWatchedClick = { viewModel.markNextEpisodeWatched(item) }
-                    )
+        when {
+            uiState.isLoading -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = PrimaryGold)
                 }
             }
-
-            // 2. Currently Watching
-            if (uiState.currentlyWatching.isNotEmpty()) {
-                item {
-                    SectionHeader("Currently Watching")
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(uiState.currentlyWatching) { userMediaWithMedia ->
-                            MediaPosterCard(
-                                title = userMediaWithMedia.media.title,
-                                posterPath = userMediaWithMedia.media.posterPath,
-                                mediaType = userMediaWithMedia.media.mediaType,
-                                year = userMediaWithMedia.media.year,
-                                rating = userMediaWithMedia.userMedia.personalRating ?: userMediaWithMedia.media.rating,
-                                status = WatchStatus.fromString(userMediaWithMedia.userMedia.status),
-                                onClick = { onNavigateToMediaDetails(userMediaWithMedia.media.id) }
+            !hasContent -> {
+                EmptyHomeState(onNavigateToSearch = onNavigateToSearch)
+            }
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    // 1. Continue Watching
+                    if (uiState.continueWatching.isNotEmpty()) {
+                        item(key = "header_continue") {
+                            SectionHeader("Continue Watching")
+                        }
+                        items(
+                            items = uiState.continueWatching,
+                            key = { "continue_${it.userMediaWithMedia.userMedia.id}" }
+                        ) { item ->
+                            ContinueWatchingCard(
+                                item = item,
+                                onCardClick = { onNavigateToMediaDetails(item.userMediaWithMedia.media.id) },
+                                onMarkWatchedClick = { viewModel.markNextEpisodeWatched(item) }
                             )
                         }
                     }
-                }
-            }
 
-            // 3. Recently Watched Timeline
-            if (uiState.recentlyWatched.isNotEmpty()) {
-                item {
-                    SectionHeader("Recently Watched")
-                }
-                items(uiState.recentlyWatched) { item ->
-                    RecentlyWatchedRow(
-                        item = item,
-                        onClick = { onNavigateToMediaDetails(item.media.id) }
-                    )
-                }
-            }
+                    // 2. Currently Watching
+                    if (uiState.currentlyWatching.isNotEmpty()) {
+                        item(key = "section_watching") {
+                            SectionHeader("Currently Watching")
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(
+                                    items = uiState.currentlyWatching,
+                                    key = { "watching_${it.userMedia.id}" }
+                                ) { userMediaWithMedia ->
+                                    MediaPosterCard(
+                                        title = userMediaWithMedia.media.title,
+                                        posterPath = userMediaWithMedia.media.posterPath,
+                                        mediaType = userMediaWithMedia.media.mediaType,
+                                        year = userMediaWithMedia.media.year,
+                                        rating = userMediaWithMedia.userMedia.personalRating ?: userMediaWithMedia.media.rating,
+                                        status = WatchStatus.fromString(userMediaWithMedia.userMedia.status),
+                                        progressPercentage = uiState.seriesProgressMap[userMediaWithMedia.media.id],
+                                        onClick = { onNavigateToMediaDetails(userMediaWithMedia.media.id) }
+                                    )
+                                }
+                            }
+                        }
+                    }
 
-            // 4. Plan to Watch
-            if (uiState.planToWatch.isNotEmpty()) {
-                item {
-                    SectionHeader("Plan to Watch")
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(uiState.planToWatch) { userMediaWithMedia ->
-                            MediaPosterCard(
-                                title = userMediaWithMedia.media.title,
-                                posterPath = userMediaWithMedia.media.posterPath,
-                                mediaType = userMediaWithMedia.media.mediaType,
-                                year = userMediaWithMedia.media.year,
-                                rating = userMediaWithMedia.media.rating,
-                                status = WatchStatus.fromString(userMediaWithMedia.userMedia.status),
-                                onClick = { onNavigateToMediaDetails(userMediaWithMedia.media.id) }
+                    // 3. Recently Watched Timeline
+                    if (uiState.recentlyWatched.isNotEmpty()) {
+                        item(key = "header_recent") {
+                            SectionHeader("Recently Watched")
+                        }
+                        items(
+                            items = uiState.recentlyWatched,
+                            key = { "recent_${it.userMedia.id}" }
+                        ) { item ->
+                            RecentlyWatchedRow(
+                                item = item,
+                                onClick = { onNavigateToMediaDetails(item.media.id) }
                             )
+                        }
+                    }
+
+                    // 4. Plan to Watch
+                    if (uiState.planToWatch.isNotEmpty()) {
+                        item(key = "section_plan") {
+                            SectionHeader("Plan to Watch")
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(
+                                    items = uiState.planToWatch,
+                                    key = { "plan_${it.userMedia.id}" }
+                                ) { userMediaWithMedia ->
+                                    MediaPosterCard(
+                                        title = userMediaWithMedia.media.title,
+                                        posterPath = userMediaWithMedia.media.posterPath,
+                                        mediaType = userMediaWithMedia.media.mediaType,
+                                        year = userMediaWithMedia.media.year,
+                                        rating = userMediaWithMedia.media.rating,
+                                        status = WatchStatus.fromString(userMediaWithMedia.userMedia.status),
+                                        onClick = { onNavigateToMediaDetails(userMediaWithMedia.media.id) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -279,7 +288,7 @@ fun ContinueWatchingCard(
             .clickable(onClick = onCardClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-        border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceCardBorder)
+        border = BorderStroke(1.dp, SurfaceCardBorder)
     ) {
         Row(
             modifier = Modifier
@@ -287,7 +296,6 @@ fun ContinueWatchingCard(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Poster
             Box(
                 modifier = Modifier
                     .width(70.dp)
@@ -310,10 +318,7 @@ fun ContinueWatchingCard(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Info & Progress
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = media.title,
                     style = MaterialTheme.typography.titleSmall.copy(
@@ -326,7 +331,7 @@ fun ContinueWatchingCard(
                 )
 
                 if (nextEp != null) {
-                    val epCode = "S${String.format("%02d", nextEp.seasonNumber)}E${String.format("%02d", nextEp.episodeNumber)}"
+                    val epCode = String.format(Locale.US, "S%02dE%02d", nextEp.seasonNumber, nextEp.episodeNumber)
                     Text(
                         text = "$epCode — ${nextEp.name}",
                         style = MaterialTheme.typography.bodyMedium.copy(
@@ -339,10 +344,11 @@ fun ContinueWatchingCard(
                     )
                 } else {
                     Text(
-                        text = "Season completed",
+                        text = "All cached episodes watched",
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            color = SecondaryIndigo,
-                            fontWeight = FontWeight.Medium
+                            color = StatusWatched,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.sp
                         )
                     )
                 }
@@ -360,7 +366,11 @@ fun ContinueWatchingCard(
                     )
                     Text(
                         text = "${progress.percentageComplete}%",
-                        style = MaterialTheme.typography.labelSmall.copy(color = TextSecondary, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = TextSecondary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
+                        )
                     )
                 }
 
@@ -376,25 +386,26 @@ fun ContinueWatchingCard(
                     trackColor = SurfaceDark
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Button(
-                    onClick = onMarkWatchedClick,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGold, contentColor = Color.Black),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(vertical = 4.dp, horizontal = 8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "Mark Watched",
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Mark Episode Watched",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                    )
+                if (nextEp != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = onMarkWatchedClick,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryGold, contentColor = Color.Black),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp, horizontal = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Mark Watched",
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Mark Episode Watched",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        )
+                    }
                 }
             }
         }
@@ -406,34 +417,39 @@ fun RecentlyWatchedRow(
     item: UserMediaWithMedia,
     onClick: () -> Unit
 ) {
-    val sdf = SimpleDateFormat("MMM dd", Locale.getDefault())
+    val sdf = remember { SimpleDateFormat("MMM dd", Locale.getDefault()) }
     val timestamp = item.userMedia.dateCompleted ?: item.userMedia.updatedAt
     val dateStr = sdf.format(Date(timestamp))
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .padding(horizontal = 16.dp, vertical = 5.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(SurfaceCard)
             .border(1.dp, SurfaceCardBorder, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(12.dp),
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(SurfaceDark),
-            contentAlignment = Alignment.Center
+                .width(40.dp)
+                .height(56.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(SurfaceDark)
         ) {
-            Icon(
-                imageVector = if (item.media.mediaType == "MOVIE") Icons.Default.Movie else Icons.Default.Tv,
-                contentDescription = null,
-                tint = PrimaryGold,
-                modifier = Modifier.size(20.dp)
-            )
+            if (!item.media.posterPath.isNullOrBlank()) {
+                SubcomposeAsyncImage(
+                    model = item.media.posterPath,
+                    contentDescription = item.media.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    error = { PosterFallbackUI(title = item.media.title, mediaType = item.media.mediaType) }
+                )
+            } else {
+                PosterFallbackUI(title = item.media.title, mediaType = item.media.mediaType)
+            }
         }
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -448,10 +464,29 @@ fun RecentlyWatchedRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = if (item.media.mediaType == "MOVIE") "Movie" else "TV Series",
-                style = MaterialTheme.typography.labelSmall.copy(color = TextMuted)
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (item.media.mediaType == "MOVIE") "Movie" else "TV Series",
+                    style = MaterialTheme.typography.labelSmall.copy(color = TextMuted)
+                )
+                item.userMedia.personalRating?.let { rating ->
+                    Text(" · ", style = MaterialTheme.typography.labelSmall.copy(color = TextMuted))
+                    Icon(
+                        imageVector = Icons.Default.Star,
+                        contentDescription = null,
+                        tint = PrimaryGold,
+                        modifier = Modifier.size(11.dp)
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text(
+                        text = String.format(Locale.US, "%.1f", rating),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = PrimaryGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
+            }
         }
 
         Text(
@@ -495,7 +530,8 @@ fun EmptyHomeState(onNavigateToSearch: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium.copy(
                     color = TextMuted,
                     fontSize = 14.sp
-                )
+                ),
+                textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(24.dp))
             Button(

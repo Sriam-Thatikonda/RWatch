@@ -108,11 +108,11 @@ object SeedDataInitializer {
         userMediaDao.insertUserMedia(umOppenheimer)
 
         // 2. Breaking Bad (TV Series)
-        val bbMediaId = "tmdb_series_1399"
+        val bbMediaId = "tmdb_series_1396"
         val breakingBad = MediaEntity(
             id = bbMediaId,
             provider = "tmdb",
-            providerId = 1399,
+            providerId = 1396,
             mediaType = "SERIES",
             title = "Breaking Bad",
             originalTitle = "Breaking Bad",
